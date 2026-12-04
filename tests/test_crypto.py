@@ -136,3 +136,16 @@ def _d(**over):
 def test_kdf_from_dict_invalid_is_format_error(d):
     with pytest.raises(VaultFormatError):
         KdfParams.from_dict(d)
+
+
+@pytest.mark.parametrize(
+    "field,cap",
+    [("memory_kib", 2097152), ("iterations", 64), ("lanes", 64)],
+)
+def test_kdf_upper_bounds(field, cap):
+    # At the cap: accepted. Just above: ValueError directly, VaultFormatError via from_dict.
+    KdfParams(salt=bytes(16), **{field: cap})
+    with pytest.raises(ValueError):
+        KdfParams(salt=bytes(16), **{field: cap + 1})
+    with pytest.raises(VaultFormatError):
+        KdfParams.from_dict(_d(**{field: cap + 1}))

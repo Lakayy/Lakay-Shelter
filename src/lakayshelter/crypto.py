@@ -16,6 +16,9 @@ SALT_LEN = 16
 KEY_LEN = 32
 NONCE_LEN = 12
 MIN_MEMORY_KIB = 65536
+MAX_MEMORY_KIB = 2097152  # 2 GiB
+MAX_ITERATIONS = 64
+MAX_LANES = 64
 
 
 @dataclass(frozen=True)
@@ -30,10 +33,16 @@ class KdfParams:
             raise ValueError(f"salt must be {SALT_LEN} bytes")
         if self.memory_kib < MIN_MEMORY_KIB:
             raise ValueError(f"memory_kib must be at least {MIN_MEMORY_KIB}")
+        if self.memory_kib > MAX_MEMORY_KIB:
+            raise ValueError(f"memory_kib must be at most {MAX_MEMORY_KIB}")
         if self.iterations < 1:
             raise ValueError("iterations must be at least 1")
+        if self.iterations > MAX_ITERATIONS:
+            raise ValueError(f"iterations must be at most {MAX_ITERATIONS}")
         if self.lanes < 1:
             raise ValueError("lanes must be at least 1")
+        if self.lanes > MAX_LANES:
+            raise ValueError(f"lanes must be at most {MAX_LANES}")
 
     def to_dict(self) -> dict:
         return {
