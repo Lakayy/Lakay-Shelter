@@ -4,7 +4,7 @@ LakayShelter is a small Windows program that keeps your crypto seed phrases and 
 
 You choose where the vault file (`shelter.vault`) lives, for example on a USB drive. Without your password, the file is unreadable.
 
-Supported formats (checked when you add a seed): BIP39 phrases (12, 15, 18, 21 or 24 words, with checksum), 64-character hex keys, WIF and compressed WIF, xprv, BIP38, and Solana 64-byte keys. Anything else can still be saved if you tick `Save anyway (unrecognized format)`.
+Supported formats (checked when you add a seed): BIP39 phrases (12, 15, 18, 21 or 24 words, with checksum), 64-character hex keys, EVM private keys (`0x` + 64 hex, Ethereum and compatible chains), XRP family seeds (`s...`, including `sEd...`), WIF and compressed WIF, xprv, BIP38, and Solana 64-byte keys. Anything else can still be saved if you tick `Save anyway (unrecognized format)`.
 
 ## Download & verify
 

@@ -11,6 +11,8 @@ from importlib import resources
 
 _B58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 _B58_INDEX = {c: i for i, c in enumerate(_B58_ALPHABET)}
+_XRP_ALPHABET = "rpshnaf39wBUDNEGHJKLM4PQRST7VWXYZ2bcdeCg65jkm8oFqi1tuvAxyz"
+_XRP_INDEX = {c: i for i, c in enumerate(_XRP_ALPHABET)}
 _BIP39_COUNTS = (12, 15, 18, 21, 24)
 _XPRV_VERSION = bytes.fromhex("0488ADE4")
 # Longest legitimate single token is an xprv (111 chars); cap to bound decode cost.
@@ -47,8 +49,23 @@ def base58_decode(s: str) -> bytes:
     return b"\x00" * pad + body
 
 
+def _xrp_base58check_decode(s: str) -> bytes:
+    n = 0
+    for c in s:
+        try:
+            n = n * 58 + _XRP_INDEX[c]
+        except KeyError:
+            raise ValueError("Invalid Base58 character.") from None
+    body = n.to_bytes((n.bit_length() + 7) // 8, "big")
+    raw = b"\x00" * (len(s) - len(s.lstrip(_XRP_ALPHABET[0]))) + body
+    return _split_checksum(raw)
+
+
 def base58check_decode(s: str) -> bytes:
-    raw = base58_decode(s)
+    return _split_checksum(base58_decode(s))
+
+
+def _split_checksum(raw: bytes) -> bytes:
     if len(raw) < 5:
         raise ValueError("Base58Check data too short.")
     payload, checksum = raw[:-4], raw[-4:]
@@ -107,6 +124,18 @@ def _check_token(token: str) -> Detection:
     if not token or len(token) > _MAX_TOKEN_LEN:
         return unrecognized
 
+    if (
+        len(token) == 66
+        and token[:2] in ("0x", "0X")
+        and all(c in _HEX_DIGITS for c in token[2:])
+    ):
+        low = token[2:].lower()
+        if not _valid_secp256k1_key(bytes.fromhex(low)):
+            return unrecognized
+        return Detection(
+            "evm", "0x" + low, "Valid EVM private key (Ethereum and compatible chains)."
+        )
+
     if len(token) == 64 and all(c in _HEX_DIGITS for c in token):
         low = token.lower()
         if not _valid_secp256k1_key(bytes.fromhex(low)):
@@ -135,6 +164,17 @@ def _check_token(token: str) -> Detection:
         if len(payload) == 39 and payload[:2] in (b"\x01\x42", b"\x01\x43"):
             return Detection("bip38", token, "Valid BIP38 encrypted key.")
         return unrecognized
+
+    if token[:1] == "s":
+        try:
+            xrp = _xrp_base58check_decode(token)
+        except ValueError:
+            xrp = None
+        if xrp is not None and (
+            (len(xrp) == 17 and xrp[0] == 0x21)
+            or (len(xrp) == 19 and xrp[:3] == b"\x01\xe1\x4b")
+        ):
+            return Detection("xrp-seed", token, "Valid XRP family seed.")
 
     try:
         raw = base58_decode(token)

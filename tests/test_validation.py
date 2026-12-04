@@ -327,3 +327,80 @@ def test_detection_repr_hides_seed():
     d = detect(SEED12)
     assert d.kind == "bip39-12"
     assert "abandon" not in repr(d)
+
+
+# --- EVM private keys and XRP family seeds ---
+
+HARDHAT0 = "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"
+_XRP_B58 = "rpshnaf39wBUDNEGHJKLM4PQRST7VWXYZ2bcdeCg65jkm8oFqi1tuvAxyz"
+
+
+def xrp_b58check_encode(payload: bytes) -> str:
+    chk = hashlib.sha256(hashlib.sha256(payload).digest()).digest()[:4]
+    data = payload + chk
+    n = int.from_bytes(data, "big")
+    out = ""
+    while n:
+        n, r = divmod(n, 58)
+        out = _XRP_B58[r] + out
+    pad = len(data) - len(data.lstrip(b"\x00"))
+    return _XRP_B58[0] * pad + out
+
+
+def test_evm_key_recognized_and_normalized():
+    d = detect(HARDHAT0)
+    assert d.kind == "evm"
+    assert d.message == "Valid EVM private key (Ethereum and compatible chains)."
+    assert d.normalized == HARDHAT0
+    upper = detect("0X" + HARDHAT0[2:].upper())
+    assert upper.kind == "evm"
+    assert upper.normalized == HARDHAT0
+
+
+def test_evm_key_rejects_out_of_range_and_wrong_length():
+    assert detect("0x" + "0" * 64).kind is None
+    assert detect(HARDHAT0[:-1]).kind is None
+    assert detect("0x" + "f" * 64).kind is None
+
+
+def test_plain_hex_64_still_hex_64():
+    d = detect(HARDHAT0[2:])
+    assert d.kind == "hex-64"
+    assert d.normalized == HARDHAT0[2:]
+
+
+def test_xrp_genesis_seed_recognized():
+    d = detect("snoPBrXtMeMyMHUVTgbuqAfg1SUTb")
+    assert d.kind == "xrp-seed"
+    assert d.message == "Valid XRP family seed."
+    assert d.normalized == "snoPBrXtMeMyMHUVTgbuqAfg1SUTb"
+
+
+def test_xrp_seed_with_typo_rejected():
+    assert detect("snoPBrXtMeMyMHUVTgbuqAfg1SUTc").kind is None
+    assert detect("snoPBrXtMeMyMHUVTgbuqAfg1SUTb"[:-1]).kind is None
+
+
+def test_xrp_secp256k1_seed_built_independently():
+    token = xrp_b58check_encode(b"\x21" + bytes(range(16)))
+    assert token.startswith("s")
+    assert detect(token).kind == "xrp-seed"
+
+
+def test_xrp_ed25519_seed_recognized():
+    token = xrp_b58check_encode(bytes([0x01, 0xE1, 0x4B]) + bytes(range(1, 17)))
+    assert token.startswith("sEd")
+    d = detect(token)
+    assert d.kind == "xrp-seed"
+    assert d.normalized == token
+
+
+def test_xrp_seed_wrong_prefix_or_length_rejected():
+    assert detect(xrp_b58check_encode(b"\x22" + bytes(16))).kind is None
+    assert detect(xrp_b58check_encode(b"\x21" + bytes(15))).kind is None
+
+
+def test_bitcoin_and_xrp_formats_not_confused():
+    wif = b58check_encode(b"\x80" + bytes([1] * 32))
+    assert detect(wif).kind == "wif"
+    assert detect(xrp_b58check_encode(b"\x80" + bytes([1] * 32))).kind is None

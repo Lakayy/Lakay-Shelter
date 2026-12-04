@@ -18,14 +18,27 @@ def main() -> int:
     from .ui.start_window import StartWindow
     from .ui.style import STYLESHEET
 
+    if sys.platform == "win32":
+        # Own AppUserModelID so the taskbar shows this app's icon, not python's.
+        try:
+            import ctypes
+
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(
+                "Lakayy.LakayShelter.2"
+            )
+        except Exception:
+            pass
+
     app = QApplication(sys.argv)
     app.setStyleSheet(STYLESHEET)
 
-    icon_resource = files("lakayshelter") / "assets" / "shelter.ico"
-    if icon_resource.is_file():
-        pixmap = QPixmap()
-        if pixmap.loadFromData(icon_resource.read_bytes()):
-            app.setWindowIcon(QIcon(pixmap))
+    for icon_name in ("shelter-256.png", "shelter.ico"):
+        icon_resource = files("lakayshelter") / "assets" / icon_name
+        if icon_resource.is_file():
+            pixmap = QPixmap()
+            if pixmap.loadFromData(icon_resource.read_bytes()):
+                app.setWindowIcon(QIcon(pixmap))
+                break
 
     window = StartWindow()
     state: dict = {}

@@ -28,7 +28,7 @@ def build_carchive(names: list[str]) -> bytes:
 
 
 def test_list_names_reads_synthetic_archive(tmp_path):
-    names = ["lakayshelter/wordlists/english.txt", "lakayshelter/assets/banner.png", "a.pyc"]
+    names = ["lakayshelter/wordlists/english.txt", "lakayshelter/assets/banner.png", "lakayshelter/assets/shelter-256.png", "a.pyc"]
     exe = tmp_path / "fake.exe"
     exe.write_bytes(build_carchive(names))
     assert inspect_exe.list_names(exe) == names
@@ -47,6 +47,7 @@ def test_list_names_rejects_non_pyinstaller(tmp_path):
 CLEAN = [
     "lakayshelter/wordlists/english.txt",
     "lakayshelter/assets/banner.png",
+    "lakayshelter/assets/shelter-256.png",
     "lakayshelter/assets/sounds/retro-success.wav",
     "lakayshelter/assets/sounds/retro-error.wav",
     "PyQt6/Qt6/bin/Qt6Core.dll",
@@ -70,7 +71,7 @@ def test_check_names_flags_missing_wordlist():
 
 
 def test_check_names_flags_missing_sounds():
-    problems = inspect_exe.check_names(["english.txt", "banner.png", "retro-success.wav"])
+    problems = inspect_exe.check_names(["english.txt", "banner.png", "shelter-256.png", "retro-success.wav"])
     assert problems == ["missing required file: retro-error.wav"]
 
 

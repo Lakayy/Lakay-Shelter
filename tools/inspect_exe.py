@@ -13,7 +13,7 @@ from pathlib import Path
 MAGIC = b"MEI\014\013\012\013\016"
 COOKIE_SIZE = len(MAGIC) + struct.calcsize("!IIIi") + 64
 ENTRY_HEAD = struct.calcsize("!IIIIBc")
-REQUIRED_SUFFIXES = ("english.txt", "banner.png", "retro-success.wav", "retro-error.wav")
+REQUIRED_SUFFIXES = ("english.txt", "banner.png", "shelter-256.png", "retro-success.wav", "retro-error.wav")
 FORBIDDEN = ("qt6network", "qt6pdf", "qtnetwork", "qtpdf", "opengl32sw")
 WARN_ON = ("_socket", "_ssl", "libssl")
 
