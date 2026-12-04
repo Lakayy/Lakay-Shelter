@@ -9,10 +9,11 @@ from importlib.resources import files
 
 def main() -> int:
     from PyQt6.QtGui import QIcon, QPixmap
-    from PyQt6.QtWidgets import QApplication, QMessageBox
+    from PyQt6.QtWidgets import QApplication
 
     from .messages import _UNEXPECTED
     from .session import idle_timeout_from_env
+    from .ui import message_box
     from .ui.main_window import MainWindow
     from .ui.start_window import StartWindow
     from .ui.style import STYLESHEET
@@ -38,7 +39,7 @@ def main() -> int:
             main_win = state.get("main")
             if main_win is not None:
                 main_win.lock_now()
-            QMessageBox.warning(None, "LakayShelter", _UNEXPECTED)
+            message_box.error(None, "LakayShelter", _UNEXPECTED)
         except Exception:
             pass
 

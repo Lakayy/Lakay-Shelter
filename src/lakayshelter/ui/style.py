@@ -17,7 +17,7 @@ BORDER = "#635D9C"
 
 STYLESHEET = f"""
 QWidget {{ background-color: {BG}; color: {TEXT}; font-size: 10pt; }}
-QDialog, QMessageBox {{ background-color: {BG}; }}
+QDialog {{ background-color: {BG}; }}
 QLineEdit, QTextEdit, QPlainTextEdit, QListWidget, QTableWidget {{
     background-color: {PANEL}; color: {TEXT};
     border: 1px solid {BORDER}; border-radius: 4px; padding: 4px;
@@ -29,6 +29,12 @@ QPushButton {{
 }}
 QPushButton:hover {{ border: 1px solid {ACCENT}; }}
 QPushButton:disabled {{ background-color: {PANEL}; color: {BORDER}; }}
+QHeaderView::section {{
+    background-color: {PANEL}; color: {TEXT}; border: 1px solid {BORDER};
+    padding: 4px; font-weight: bold;
+}}
+QTableCornerButton::section {{ background-color: {PANEL}; }}
+QTableWidget {{ selection-background-color: {BORDER}; selection-color: {TEXT}; }}
 QCheckBox {{ background: transparent; }}
 QLabel {{ background: transparent; }}
 QLabel#warning {{ color: {ACCENT}; }}

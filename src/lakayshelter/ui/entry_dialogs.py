@@ -12,7 +12,6 @@ from PyQt6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
-    QMessageBox,
     QPlainTextEdit,
     QPushButton,
     QVBoxLayout,
@@ -22,6 +21,7 @@ from ..errors import VaultError
 from ..messages import friendly_error
 from ..session import prepare_entry
 from ..validation import detect
+from . import message_box
 from .start_window import _Busy
 
 
@@ -35,7 +35,7 @@ def format_local(iso: str) -> str:
 
 def show_vault_error(parent, exc: BaseException, vault) -> None:
     """Show friendly_error text only (never exception text, never secrets)."""
-    QMessageBox.warning(parent, "LakayShelter", friendly_error(exc, vault.path))
+    message_box.error(parent, "LakayShelter", friendly_error(exc, vault.path))
 
 
 class AddDialog(QDialog):
@@ -194,13 +194,6 @@ class RenameDialog(QDialog):
 
 def confirm_delete(parent, label: str) -> bool:
     """Ask for confirmation. Shows the label only, never the secret."""
-    box = QMessageBox(parent)
-    box.setIcon(QMessageBox.Icon.Warning)
-    box.setWindowTitle("Delete entry")
-    box.setTextFormat(Qt.TextFormat.PlainText)
-    box.setText(f'Delete "{label or "(no label)"}"? This cannot be undone.')
-    delete = box.addButton("Delete", QMessageBox.ButtonRole.DestructiveRole)
-    cancel = box.addButton("Cancel", QMessageBox.ButtonRole.RejectRole)
-    box.setDefaultButton(cancel)
-    box.exec()
-    return box.clickedButton() is delete
+    return message_box.confirm(
+        parent, "Delete entry", f'Delete "{label or "(no label)"}"? This cannot be undone.'
+    )

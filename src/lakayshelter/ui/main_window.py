@@ -14,7 +14,6 @@ from PyQt6.QtWidgets import (
     QHBoxLayout,
     QHeaderView,
     QMainWindow,
-    QMessageBox,
     QPushButton,
     QTableWidget,
     QTableWidgetItem,
@@ -32,6 +31,7 @@ from .entry_dialogs import (
     show_vault_error,
 )
 from ..session import IdleTimer
+from . import message_box
 from .start_window import _Busy
 from .style import banner_label
 from .vault_dialogs import ChangePasswordDialog
@@ -251,7 +251,7 @@ class MainWindow(QMainWindow):
             return
         if self._locked:
             return
-        QMessageBox.information(self, "LakayShelter", f"Backup verified: {dest}")
+        message_box.info(self, "LakayShelter", f"Backup verified: {dest}")
 
     def _on_change_password(self) -> None:
         ChangePasswordDialog(self._vault, self).exec()
@@ -277,7 +277,7 @@ class MainWindow(QMainWindow):
         # No labels may stay in widget memory after locking.
         self._table.setRowCount(0)
         self._entry_ids = []
-        # QMessageBox is a QDialog, so message boxes are closed here as well.
+        # message_box dialogs are QDialogs, so they are closed here as well.
         for widget in QApplication.topLevelWidgets():
             if isinstance(widget, QDialog) and widget.isVisible():
                 try:

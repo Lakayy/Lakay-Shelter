@@ -14,7 +14,6 @@ from PyQt6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
-    QMessageBox,
     QPushButton,
     QVBoxLayout,
     QWidget,
@@ -25,6 +24,7 @@ from ..messages import friendly_error
 from ..session import UnlockThrottle
 from ..settings import load_last_vault, save_last_vault
 from ..vault import Vault, password_problem
+from . import message_box
 from .style import banner_label
 
 VAULT_FILTER = "LakayShelter vault (*.vault *.bak);;All files (*)"
@@ -223,7 +223,7 @@ class StartWindow(QWidget):
         self._update_unlock_enabled()
 
     def _show_error(self, message: str) -> None:
-        QMessageBox.warning(self, "LakayShelter", message)
+        message_box.error(self, "LakayShelter", message)
 
     def reset(self, path: Path | None = None) -> None:
         """Back to the unlock screen: password emptied, path pre-filled."""

@@ -44,7 +44,13 @@ def test_list_names_rejects_non_pyinstaller(tmp_path):
     raise AssertionError("expected ValueError")
 
 
-CLEAN = ["lakayshelter/wordlists/english.txt", "lakayshelter/assets/banner.png", "PyQt6/Qt6/bin/Qt6Core.dll"]
+CLEAN = [
+    "lakayshelter/wordlists/english.txt",
+    "lakayshelter/assets/banner.png",
+    "lakayshelter/assets/sounds/retro-success.wav",
+    "lakayshelter/assets/sounds/retro-error.wav",
+    "PyQt6/Qt6/bin/Qt6Core.dll",
+]
 
 
 def test_check_names_clean():
@@ -61,6 +67,11 @@ def test_check_names_flags_forbidden():
 def test_check_names_flags_missing_wordlist():
     problems = inspect_exe.check_names(["lakayshelter/assets/banner.png"])
     assert any("english.txt" in p for p in problems)
+
+
+def test_check_names_flags_missing_sounds():
+    problems = inspect_exe.check_names(["english.txt", "banner.png", "retro-success.wav"])
+    assert problems == ["missing required file: retro-error.wav"]
 
 
 def test_main_exit_codes(tmp_path, capsys):

@@ -21,6 +21,8 @@ a = Analysis(
         (os.path.join(_pkg, "wordlists", "english.txt"), "lakayshelter/wordlists"),
         (os.path.join(_pkg, "assets", "banner.png"), "lakayshelter/assets"),
         (os.path.join(_pkg, "assets", "shelter.ico"), "lakayshelter/assets"),
+        (os.path.join(_pkg, "assets", "sounds", "retro-success.wav"), "lakayshelter/assets/sounds"),
+        (os.path.join(_pkg, "assets", "sounds", "retro-error.wav"), "lakayshelter/assets/sounds"),
     ],
     hiddenimports=[],
     hookspath=[],

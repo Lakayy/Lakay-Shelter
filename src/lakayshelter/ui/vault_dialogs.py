@@ -8,13 +8,13 @@ from PyQt6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
-    QMessageBox,
     QPushButton,
     QVBoxLayout,
 )
 
 from ..errors import VaultAuthError, VaultError
 from ..vault import password_problem
+from . import message_box
 from .entry_dialogs import show_vault_error
 from .start_window import _Busy
 
@@ -105,7 +105,7 @@ class ChangePasswordDialog(QDialog):
         if failure is not None:
             show_vault_error(self, failure, self._vault)
             return
-        QMessageBox.information(self, "LakayShelter", "Password changed.")
+        message_box.info(self, "LakayShelter", "Password changed.")
         self.accept()
 
     def done(self, result: int) -> None:

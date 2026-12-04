@@ -51,7 +51,7 @@ def test_ui_files_obey_rules():
 
 
 def test_expected_ui_modules_exist():
-    for name in ("__init__.py", "style.py", "start_window.py", "main_window.py", "entry_dialogs.py", "vault_dialogs.py"):
+    for name in ("__init__.py", "style.py", "start_window.py", "main_window.py", "entry_dialogs.py", "vault_dialogs.py", "message_box.py"):
         assert (UI / name).is_file(), name
     assert (SRC / "__main__.py").is_file()
 
@@ -93,3 +93,9 @@ def test_non_ui_gui_files_import_no_network_module():
 def test_view_dialog_blocks_copy():
     src = (UI / "entry_dialogs.py").read_text(encoding="utf-8")
     assert "NoTextInteraction" in src and "NoContextMenu" in src
+
+
+def test_no_qmessagebox_anywhere():
+    files = list(UI.glob("*.py")) + [SRC / "__main__.py"]
+    for path in files:
+        assert "QMessageBox" not in path.read_text(encoding="utf-8"), f"{path.name}: QMessageBox"
