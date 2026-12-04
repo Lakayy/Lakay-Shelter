@@ -267,12 +267,20 @@ class MainWindow(QMainWindow):
         # QMessageBox is a QDialog, so message boxes are closed here as well.
         for widget in QApplication.topLevelWidgets():
             if isinstance(widget, QDialog) and widget.isVisible():
-                widget.reject()
+                try:
+                    widget.reject()
+                except Exception:
+                    pass  # one stuck dialog must not prevent locking
         try:
             self._vault.lock()
         except Exception:
             pass  # the UI must return to the start screen whatever happens
-        self.locked.emit()
+        try:
+            self.locked.emit()
+        except Exception:
+            pass
+        finally:
+            self.hide()  # never leave the main window showing
 
     def closeEvent(self, event) -> None:
         self.lock_now()

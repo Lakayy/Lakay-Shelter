@@ -60,6 +60,7 @@ class ChangePasswordDialog(QDialog):
         layout.addWidget(self._current)
         layout.addWidget(QLabel("New password"))
         layout.addWidget(self._new)
+        layout.addWidget(QLabel("Confirm new password"))
         layout.addWidget(self._confirm)
         layout.addWidget(self._show)
         layout.addWidget(self._message)
