@@ -24,8 +24,8 @@ MAX_LANES = 64
 @dataclass(frozen=True)
 class KdfParams:
     salt: bytes
-    memory_kib: int = 262144
-    iterations: int = 3
+    memory_kib: int = 524288
+    iterations: int = 6
     lanes: int = 4
 
     def __post_init__(self) -> None:

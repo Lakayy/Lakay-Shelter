@@ -46,7 +46,7 @@ WORDLIST = (
     Path(__file__).resolve().parent.parent / "src" / "lakayshelter" / "wordlists" / "english.txt"
 ).read_text(encoding="utf-8").split("\n")[:2048]
 
-_VECTORS_PATH = Path("/home/claude/ext/python-mnemonic/vectors.json")
+_VECTORS_PATH = Path(__file__).parent / "data" / "bip39_vectors.json"
 
 # BIP39 vectors (trezor/python-mnemonic vectors.json, "english" entries), inlined.
 SEED12 = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
@@ -82,7 +82,6 @@ def test_wif_example_matches_bitcoin_wiki():
     assert WIF_U == "5HueCGU8rMjxEXxiPuD5BDku4MkFqeZyd4dZ1jvhTVqvbTLvyTJ"
 
 
-@pytest.mark.skipif(not _VECTORS_PATH.exists(), reason="official vectors file not available")
 def test_helper_and_inlined_vectors_match_official_file():
     entries = json.loads(_VECTORS_PATH.read_text(encoding="utf-8"))["english"]
     mnemonics = {e[1] for e in entries}

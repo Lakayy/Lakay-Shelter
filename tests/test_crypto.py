@@ -72,7 +72,7 @@ def test_different_salt_gives_different_key(fast_kdf):
 
 def test_new_kdf_params_defaults_and_fresh_salt():
     a, b = new_kdf_params(), new_kdf_params()
-    assert (a.memory_kib, a.iterations, a.lanes) == (262144, 3, 4)
+    assert (a.memory_kib, a.iterations, a.lanes) == (524288, 6, 4)
     assert len(a.salt) == 16
     assert a.salt != b.salt
 

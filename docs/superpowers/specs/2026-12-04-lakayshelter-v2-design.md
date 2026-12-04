@@ -96,7 +96,7 @@ Un seul fichier, par défaut `shelter.vault`, au format JSON. Il contient :
 {
   "format": "lakayshelter-vault",
   "version": 1,
-  "kdf": {"name": "argon2id", "salt": "<base64>", "memory_kib": 262144, "iterations": 3, "lanes": 4},
+  "kdf": {"name": "argon2id", "salt": "<base64>", "memory_kib": 524288, "iterations": 6, "lanes": 4},
   "nonce": "<base64, 12 octets>",
   "ciphertext": "<base64 : entrées chiffrées + tag GCM>"
 }
