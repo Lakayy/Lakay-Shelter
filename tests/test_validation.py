@@ -199,11 +199,81 @@ def test_hex_wrong_length_rejected():
     assert detect(HEX64 + "0").kind is None
 
 
-def test_solana_64_bytes():
-    key = bytes(range(64))
+def _solana_bytes(seed: bytes) -> bytes:
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    pub = Ed25519PrivateKey.from_private_bytes(seed).public_key().public_bytes_raw()
+    return seed + pub
+
+
+def test_solana_valid_keypair():
+    key = _solana_bytes(bytes(range(32)))
+    assert len(key) == 64
     d = detect(b58encode(key))
     assert d.kind == "solana" and d.normalized == b58encode(key)
-    assert detect(b58encode(bytes(range(1, 64)))).kind is None
+
+
+def test_solana_typo_rejected():
+    s = b58encode(_solana_bytes(bytes(range(32))))
+    mid = len(s) // 2
+    other = "2" if s[mid] != "2" else "3"
+    assert detect(s[:mid] + other + s[mid + 1 :]).kind is None
+
+
+def test_solana_wrong_length_and_mismatched_pubkey_rejected():
+    key = _solana_bytes(bytes(range(32)))
+    assert detect(b58encode(key[:63])).kind is None
+    assert detect(b58encode(bytes(range(64)))).kind is None
+
+
+SECP_N = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141
+
+
+@pytest.mark.parametrize("value", [0, SECP_N, SECP_N + 1, 2**256 - 1])
+def test_out_of_range_private_key_rejected(value):
+    key = value.to_bytes(32, "big")
+    assert detect(key.hex()).kind is None
+    assert detect(b58check_encode(b"\x80" + key)).kind is None
+    assert detect(b58check_encode(b"\x80" + key + b"\x01")).kind is None
+
+
+def test_max_valid_private_key_accepted():
+    key = (SECP_N - 1).to_bytes(32, "big")
+    assert detect(key.hex()).kind == "hex-64"
+    assert detect(b58check_encode(b"\x80" + key)).kind == "wif"
+
+
+def test_xprv_key_data_must_start_with_zero_byte():
+    payload = bytearray(base58check_decode(XPRV_V1))
+    assert payload[45] == 0
+    payload[45] = 0x02  # a public-key-style prefix
+    assert detect(b58check_encode(bytes(payload))).kind is None
+
+
+def test_wordlist_loader_handles_crlf(monkeypatch):
+    from lakayshelter import validation
+
+    raw = (resources.files("lakayshelter") / "wordlists" / "english.txt").read_text(encoding="utf-8")
+    crlf = raw.replace("\n", "\r\n")
+
+    class FakeFile:
+        def read_text(self, encoding="utf-8"):
+            return crlf
+
+    class FakeRoot:
+        def __truediv__(self, _):
+            return self
+
+        def __getattr__(self, name):
+            return getattr(FakeFile(), name)
+
+    monkeypatch.setattr(validation.resources, "files", lambda _pkg: FakeRoot())
+    validation._wordlist.cache_clear()
+    try:
+        assert detect(SEED12).kind == "bip39-12"
+    finally:
+        monkeypatch.undo()
+        validation._wordlist.cache_clear()
 
 
 def test_garbage():

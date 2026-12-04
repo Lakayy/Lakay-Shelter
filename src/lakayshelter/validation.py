@@ -16,6 +16,7 @@ _XPRV_VERSION = bytes.fromhex("0488ADE4")
 # Longest legitimate single token is an xprv (111 chars); cap to bound decode cost.
 _MAX_TOKEN_LEN = 128
 _HEX_DIGITS = frozenset(string.hexdigits)
+_SECP256K1_N = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141
 
 
 @dataclass(frozen=True)
@@ -52,10 +53,22 @@ def _wordlist() -> tuple[tuple[str, ...], dict[str, int]]:
     text = (resources.files("lakayshelter") / "wordlists" / "english.txt").read_text(
         encoding="utf-8"
     )
-    words = tuple(text.split())
+    words = tuple(line.strip() for line in text.splitlines() if line.strip())
     if len(words) != 2048:
         raise RuntimeError("BIP39 word list is corrupt.")
     return words, {w: i for i, w in enumerate(words)}
+
+
+def _valid_secp256k1_key(key: bytes) -> bool:
+    return 0 < int.from_bytes(key, "big") < _SECP256K1_N
+
+
+def _solana_keypair_ok(raw: bytes) -> bool:
+    # Solana secret keys are seed(32) + Ed25519 public key(32): the halves must match.
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    pub = Ed25519PrivateKey.from_private_bytes(raw[:32]).public_key().public_bytes_raw()
+    return pub == raw[32:]
 
 
 def _check_bip39(words: list[str], normalized: str) -> Detection:
@@ -87,7 +100,7 @@ def _check_token(token: str) -> Detection:
 
     if len(token) == 64 and all(c in _HEX_DIGITS for c in token):
         low = token.lower()
-        if int(low, 16) == 0:
+        if not _valid_secp256k1_key(bytes.fromhex(low)):
             return Detection(None, low, "Unrecognized format.")
         return Detection("hex-64", low, "Valid 64-character hex private key.")
 
@@ -98,10 +111,17 @@ def _check_token(token: str) -> Detection:
 
     if payload is not None:
         if payload[:1] == b"\x80" and len(payload) == 33:
+            if not _valid_secp256k1_key(payload[1:33]):
+                return unrecognized
             return Detection("wif", token, "Valid WIF private key.")
         if payload[:1] == b"\x80" and len(payload) == 34 and payload[33] == 0x01:
+            if not _valid_secp256k1_key(payload[1:33]):
+                return unrecognized
             return Detection("wif-compressed", token, "Valid compressed WIF private key.")
         if len(payload) == 78 and payload[:4] == _XPRV_VERSION:
+            # Key data (offset 45) is 0x00 + 32-byte private key.
+            if payload[45] != 0 or not _valid_secp256k1_key(payload[46:]):
+                return unrecognized
             return Detection("xprv", token, "Valid extended private key (xprv).")
         if len(payload) == 39 and payload[:2] in (b"\x01\x42", b"\x01\x43"):
             return Detection("bip38", token, "Valid BIP38 encrypted key.")
@@ -111,7 +131,7 @@ def _check_token(token: str) -> Detection:
         raw = base58_decode(token)
     except ValueError:
         return unrecognized
-    if len(raw) == 64:
+    if len(raw) == 64 and _solana_keypair_ok(raw):
         return Detection("solana", token, "Valid Solana private key (64 bytes).")
     return unrecognized
 
