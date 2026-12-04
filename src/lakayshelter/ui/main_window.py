@@ -2,12 +2,19 @@
 
 from __future__ import annotations
 
-from PyQt6.QtCore import pyqtSignal
+from datetime import date
+from pathlib import Path
+
+from PyQt6.QtCore import QEvent, QObject, QTimer, pyqtSignal
 from PyQt6.QtWidgets import (
     QAbstractItemView,
+    QApplication,
+    QDialog,
+    QFileDialog,
     QHBoxLayout,
     QHeaderView,
     QMainWindow,
+    QMessageBox,
     QPushButton,
     QTableWidget,
     QTableWidgetItem,
@@ -24,10 +31,32 @@ from .entry_dialogs import (
     format_local,
     show_vault_error,
 )
+from ..session import IdleTimer
 from .start_window import _Busy
 from .style import banner_label
+from .vault_dialogs import ChangePasswordDialog
 
 COLUMNS = ("Label", "Type", "Added")
+IDLE_CHECK_MS = 5000
+_ACTIVITY_EVENTS = (
+    QEvent.Type.KeyPress,
+    QEvent.Type.MouseButtonPress,
+    QEvent.Type.MouseMove,
+    QEvent.Type.Wheel,
+)
+
+
+class _ActivityFilter(QObject):
+    """Application-wide event filter: any keyboard/mouse activity resets the idle timer."""
+
+    def __init__(self, idle: IdleTimer, parent=None) -> None:
+        super().__init__(parent)
+        self._idle = idle
+
+    def eventFilter(self, obj, event) -> bool:
+        if event.type() in _ACTIVITY_EVENTS:
+            self._idle.touch()
+        return False
 
 
 class MainWindow(QMainWindow):
@@ -35,9 +64,15 @@ class MainWindow(QMainWindow):
 
     locked = pyqtSignal()
 
-    def __init__(self, vault) -> None:
+    def __init__(self, vault, idle_timeout_s: float = 300) -> None:
         super().__init__()
         self._vault = vault
+        self._locked = False
+        self._idle = IdleTimer(timeout_s=idle_timeout_s)
+        self._filter = _ActivityFilter(self._idle, self)
+        self._idle_timer = QTimer(self)
+        self._idle_timer.setInterval(IDLE_CHECK_MS)
+        self._idle_timer.timeout.connect(self._check_idle)
         self._entry_ids: list[str] = []
         self.setWindowTitle("LakayShelter")
         self.resize(760, 520)
@@ -64,10 +99,9 @@ class MainWindow(QMainWindow):
         self._view.clicked.connect(self._on_view)
         self._rename.clicked.connect(self._on_rename)
         self._delete.clicked.connect(self._on_delete)
-        self._lock.clicked.connect(self._on_lock)
-        # Wired in Task 4.
-        self._backup.setEnabled(False)
-        self._change_pw.setEnabled(False)
+        self._lock.clicked.connect(self.lock_now)
+        self._backup.clicked.connect(self._on_backup)
+        self._change_pw.clicked.connect(self._on_change_password)
 
         buttons = QHBoxLayout()
         for b in (self._add, self._view, self._rename, self._delete):
@@ -86,6 +120,8 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(central)
 
         self._refresh()
+        QApplication.instance().installEventFilter(self._filter)
+        self._idle_timer.start()
 
     # -- helpers -----------------------------------------------------------
 
@@ -130,6 +166,8 @@ class MainWindow(QMainWindow):
     def _on_add(self) -> None:
         dialog = AddDialog(self._vault, self)
         dialog.exec()
+        if self._locked:
+            return
         self._refresh()
 
     def _on_view(self) -> None:
@@ -162,7 +200,7 @@ class MainWindow(QMainWindow):
         entry_id = entry.id
         dialog = RenameDialog(entry.label, self)
         entry = None
-        if dialog.exec() != RenameDialog.DialogCode.Accepted:
+        if dialog.exec() != RenameDialog.DialogCode.Accepted or self._locked:
             return
         new_label = dialog.label()
         try:
@@ -179,7 +217,7 @@ class MainWindow(QMainWindow):
             return
         entry_id = self._entry_ids[row]
         label = self._table.item(row, 0).text()
-        if not confirm_delete(self, label):
+        if not confirm_delete(self, label) or self._locked:
             return
         try:
             with _Busy():
@@ -189,11 +227,53 @@ class MainWindow(QMainWindow):
             return
         self._refresh()
 
-    def _on_lock(self) -> None:
-        self._vault.lock()
+    def _on_backup(self) -> None:
+        folder = self._vault.path.parent
+        suggested = folder / f"shelter-backup-{date.today().isoformat()}.vault"
+        name, _ = QFileDialog.getSaveFileName(
+            self, "Backup vault", str(suggested), "LakayShelter vault (*.vault);;All files (*)"
+        )
+        if not name or self._locked:
+            return
+        try:
+            with _Busy():
+                dest = self._vault.backup_to(Path(name))
+        except (VaultError, OSError) as exc:
+            self._fail(exc)
+            return
+        QMessageBox.information(self, "LakayShelter", f"Backup verified: {dest}")
+
+    def _on_change_password(self) -> None:
+        ChangePasswordDialog(self._vault, self).exec()
+
+    # -- locking -----------------------------------------------------------
+
+    def _check_idle(self) -> None:
+        if self._idle.expired():
+            self.lock_now()
+
+    def _stop_idle_watch(self) -> None:
+        self._idle_timer.stop()
+        app = QApplication.instance()
+        if app is not None:
+            app.removeEventFilter(self._filter)
+
+    def lock_now(self) -> None:
+        """Close every dialog, lock the vault, return to the start screen. Idempotent."""
+        if self._locked:
+            return
+        self._locked = True
+        self._stop_idle_watch()
+        # QMessageBox is a QDialog, so message boxes are closed here as well.
+        for widget in QApplication.topLevelWidgets():
+            if isinstance(widget, QDialog) and widget.isVisible():
+                widget.reject()
+        try:
+            self._vault.lock()
+        except Exception:
+            pass  # the UI must return to the start screen whatever happens
         self.locked.emit()
 
     def closeEvent(self, event) -> None:
-        self._vault.lock()
-        self.locked.emit()
+        self.lock_now()
         event.accept()

@@ -57,3 +57,19 @@ def test_prepare_entry_empty_and_exact_other():
     assert prepare_entry("x", "", False) == "Enter a seed phrase or private key."
     raw = "  Case Sensitive  "
     assert prepare_entry("x", raw, True) == (raw, "other")
+
+
+def test_idle_timeout_from_env():
+    from lakayshelter.session import idle_timeout_from_env
+
+    f = idle_timeout_from_env
+    assert f({}) == 300
+    assert f({"LAKAYSHELTER_IDLE_SECONDS": "20"}) == 20
+    assert f({"LAKAYSHELTER_IDLE_SECONDS": "10"}) == 10
+    assert f({"LAKAYSHELTER_IDLE_SECONDS": "300"}) == 300
+    for bad in ("9", "301", "0", "-20", "abc", "", "20.5", " ", "1e2"):
+        assert f({"LAKAYSHELTER_IDLE_SECONDS": bad}) == 300, bad
+
+
+def test_idle_timeout_constant():
+    assert IdleTimer().timeout_s == 300

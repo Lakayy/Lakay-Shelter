@@ -50,7 +50,7 @@ def test_ui_files_obey_rules():
 
 
 def test_expected_ui_modules_exist():
-    for name in ("__init__.py", "style.py", "start_window.py", "main_window.py", "entry_dialogs.py"):
+    for name in ("__init__.py", "style.py", "start_window.py", "main_window.py", "entry_dialogs.py", "vault_dialogs.py"):
         assert (UI / name).is_file(), name
     assert (SRC / "__main__.py").is_file()
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 from importlib.resources import files
 
@@ -10,6 +11,7 @@ def main() -> int:
     from PyQt6.QtGui import QIcon, QPixmap
     from PyQt6.QtWidgets import QApplication
 
+    from .session import idle_timeout_from_env
     from .ui.main_window import MainWindow
     from .ui.start_window import StartWindow
     from .ui.style import STYLESHEET
@@ -27,7 +29,7 @@ def main() -> int:
     state: dict = {}
 
     def on_vault_opened(vault) -> None:
-        main = MainWindow(vault)
+        main = MainWindow(vault, idle_timeout_from_env(os.environ))
         state["main"] = main
         path = vault.path
 

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 
 from .validation import detect
 
@@ -35,7 +35,7 @@ class IdleTimer:
     """Tracks inactivity; `expired()` is True once `timeout_s` passed since `touch()`."""
 
     def __init__(self, timeout_s: float = 300, clock: Callable[[], float] = time.monotonic) -> None:
-        self._timeout = timeout_s
+        self.timeout_s = timeout_s
         self._clock = clock
         self._last = clock()
 
@@ -43,7 +43,17 @@ class IdleTimer:
         self._last = self._clock()
 
     def expired(self) -> bool:
-        return self._clock() - self._last >= self._timeout
+        return self._clock() - self._last >= self.timeout_s
+
+
+def idle_timeout_from_env(env: Mapping[str, str]) -> float:
+    """LAKAYSHELTER_IDLE_SECONDS if an integer in 10..300, else 300."""
+    raw = env.get("LAKAYSHELTER_IDLE_SECONDS", "")
+    if raw.isascii() and raw.isdigit():
+        value = int(raw)
+        if 10 <= value <= 300:
+            return value
+    return 300
 
 
 def prepare_entry(label: str, secret: str, save_anyway: bool) -> tuple[str, str] | str:
