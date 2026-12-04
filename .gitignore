@@ -6,4 +6,5 @@ __pycache__/
 *.vault.bak
 *.tmp-*
 *.spec
+!LakayShelter.spec
 docs/superpowers/
