@@ -9,3 +9,6 @@ dependencies = ["cryptography"]
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
+
+[tool.setuptools.package-data]
+lakayshelter = ["wordlists/*.txt"]
