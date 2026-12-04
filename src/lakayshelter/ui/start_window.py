@@ -55,6 +55,7 @@ class CreateVaultDialog(QDialog):
         self._folder = QLineEdit()
         self._folder.setPlaceholderText("Folder for shelter.vault")
         browse = QPushButton("Browse…")
+        browse.setAutoDefault(False)
         browse.clicked.connect(self._browse)
         folder_row = QHBoxLayout()
         folder_row.addWidget(self._folder, 1)
@@ -79,8 +80,10 @@ class CreateVaultDialog(QDialog):
         self._problem.setWordWrap(True)
 
         self._ok = QPushButton("Create")
+        self._ok.setDefault(True)
         self._ok.clicked.connect(self.accept)
         cancel = QPushButton("Cancel")
+        cancel.setAutoDefault(False)
         cancel.clicked.connect(self.reject)
         buttons = QHBoxLayout()
         buttons.addStretch(1)
@@ -222,6 +225,14 @@ class StartWindow(QWidget):
     def _show_error(self, message: str) -> None:
         QMessageBox.warning(self, "LakayShelter", message)
 
+    def reset(self, path: Path | None = None) -> None:
+        """Back to the unlock screen: password emptied, path pre-filled."""
+        self._password.clear()
+        self._show.setChecked(False)
+        if path is not None:
+            self._path.setText(str(path))
+        self._set_busy(False)
+
     def _finish(self, vault: Vault) -> None:
         save_last_vault(vault.path)
         self._password.clear()
@@ -246,6 +257,9 @@ class StartWindow(QWidget):
             return
         path = Path(text)
         password = self._password.text()
+        if not password:
+            self._show_error("Enter your password.")
+            return
         self._set_busy(True)
         try:
             with _Busy():

@@ -8,8 +8,9 @@ from importlib.resources import files
 
 def main() -> int:
     from PyQt6.QtGui import QIcon, QPixmap
-    from PyQt6.QtWidgets import QApplication, QMessageBox
+    from PyQt6.QtWidgets import QApplication
 
+    from .ui.main_window import MainWindow
     from .ui.start_window import StartWindow
     from .ui.style import STYLESHEET
 
@@ -26,9 +27,22 @@ def main() -> int:
     state: dict = {}
 
     def on_vault_opened(vault) -> None:
-        # Placeholder until the main window exists (Task 3).
-        state["vault"] = vault
-        QMessageBox.information(window, "LakayShelter", "Vault unlocked.")
+        main = MainWindow(vault)
+        state["main"] = main
+        path = vault.path
+
+        def on_locked() -> None:
+            if state.get("main") is not main:
+                return  # already handled (Lock button, then close)
+            state["main"] = None
+            window.reset(path)
+            window.show()
+            main.hide()
+            main.deleteLater()
+
+        main.locked.connect(on_locked)
+        window.hide()
+        main.show()
 
     window.vault_opened.connect(on_vault_opened)
     window.show()

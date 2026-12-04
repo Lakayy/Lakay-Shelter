@@ -50,7 +50,7 @@ def test_ui_files_obey_rules():
 
 
 def test_expected_ui_modules_exist():
-    for name in ("__init__.py", "style.py", "start_window.py"):
+    for name in ("__init__.py", "style.py", "start_window.py", "main_window.py", "entry_dialogs.py"):
         assert (UI / name).is_file(), name
     assert (SRC / "__main__.py").is_file()
 
@@ -60,3 +60,15 @@ def test_banner_is_png_1431x144():
     assert data[:8] == b"\x89PNG\r\n\x1a\n"
     assert data[12:16] == b"IHDR"
     assert struct.unpack(">II", data[16:24]) == (1431, 144)
+
+
+def test_set_plain_text_only_in_view_dialog():
+    path = UI / "entry_dialogs.py"
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    allowed = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ClassDef) and node.name == "ViewDialog":
+            allowed = {id(n) for n in ast.walk(node)}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute) and node.attr == "setPlainText":
+            assert id(node) in allowed, "setPlainText used outside ViewDialog"
