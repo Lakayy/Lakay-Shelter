@@ -23,3 +23,7 @@ class VaultConflictError(VaultError):
 
 class BackupError(VaultError):
     """The backup (.bak) could not be written or restored."""
+
+
+class VaultWriteError(VaultError):
+    """The vault could not be saved; the file on disk was left unchanged."""

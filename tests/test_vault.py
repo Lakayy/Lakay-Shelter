@@ -11,6 +11,7 @@ from lakayshelter.errors import (
     VaultError,
     VaultExistsError,
     VaultFormatError,
+    VaultWriteError,
 )
 from lakayshelter.vault import Entry, Vault, password_problem
 
@@ -264,11 +265,11 @@ def test_failed_write_leaves_entries_unchanged(tmp_path, fast_kdf, monkeypatch):
         raise OSError("disk full")
 
     monkeypatch.setattr(vault_mod, "atomic_write", boom)
-    with pytest.raises(OSError):
+    with pytest.raises(VaultWriteError):
         v.add("B", SEED12, "bip39-12")
-    with pytest.raises(OSError):
+    with pytest.raises(VaultWriteError):
         v.rename(a.id, "Z")
-    with pytest.raises(OSError):
+    with pytest.raises(VaultWriteError):
         v.delete(a.id)
     assert v.entries == [a]
 
@@ -397,3 +398,156 @@ def test_create_rechecks_existence_after_kdf(tmp_path, fast_kdf, monkeypatch):
     with pytest.raises(VaultExistsError):
         Vault.create(p, PW, kdf=fast_kdf)
     assert p.read_bytes() == b"someone else's vault"
+
+
+# -- final-review fixes ---------------------------------------------------
+
+
+def test_create_refuses_stale_bak(tmp_path, fast_kdf):
+    p = tmp_path / "shelter.vault"
+    bak = tmp_path / "shelter.vault.bak"
+    bak.write_bytes(b"old seeds backup")
+    with pytest.raises(VaultExistsError, match="backup"):
+        Vault.create(p, PW, kdf=fast_kdf)
+    assert bak.read_bytes() == b"old seeds backup"
+    assert not p.exists()
+
+
+def test_create_refuses_bak_appearing_during_key_derivation(
+    tmp_path, fast_kdf, monkeypatch
+):
+    p = tmp_path / "shelter.vault"
+    bak = tmp_path / "shelter.vault.bak"
+    real = vault_mod.derive_key
+
+    def slow(password, params):
+        key = real(password, params)
+        bak.write_bytes(b"appeared")
+        return key
+
+    monkeypatch.setattr(vault_mod, "derive_key", slow)
+    with pytest.raises(VaultExistsError):
+        Vault.create(p, PW, kdf=fast_kdf)
+    assert bak.read_bytes() == b"appeared"
+    assert not p.exists()
+
+
+def test_password_length_counted_after_nfc():
+    decomposed = "é" * 6  # 12 code points, 6 after NFC
+    assert len(decomposed) == 12
+    assert password_problem(decomposed) is not None
+    eleven_composed = "é" * 11
+    assert password_problem(eleven_composed) is not None
+    # 12 code points decomposed but 11 composed
+    mixed = "é" + "abcdefghi" + "j"
+    assert len(mixed) == 12
+    assert password_problem(mixed) is not None
+
+
+def test_decomposed_password_refused_on_create(tmp_path, fast_kdf):
+    with pytest.raises(ValueError, match="at least 12 characters"):
+        Vault.create(tmp_path / "shelter.vault", "é" * 6, kdf=fast_kdf)
+
+
+def test_lone_surrogate_password(tmp_path, fast_kdf):
+    bad = "abcdefghijkl\ud800"
+    assert password_problem(bad) is not None
+    with pytest.raises(ValueError):
+        Vault.create(tmp_path / "shelter.vault", bad, kdf=fast_kdf)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_lone_surrogate_open_and_change_password(tmp_path, fast_kdf):
+    p = tmp_path / "shelter.vault"
+    v = Vault.create(p, PW, kdf=fast_kdf)
+    before = p.read_bytes()
+    for call in (
+        lambda: Vault.open(p, "abcdefghijkl\ud800"),
+        lambda: v.change_password(PW, "abcdefghijkl\ud800"),
+        lambda: v.change_password("abcdefghijkl\ud800", NEW_PW),
+    ):
+        with pytest.raises(ValueError, match="invalid characters") as info:
+            call()
+        assert not isinstance(info.value, UnicodeEncodeError)
+    assert p.read_bytes() == before
+    assert Vault.open(p, PW).entries == []
+
+
+def test_os_error_during_save_is_vault_write_error(tmp_path, fast_kdf, monkeypatch):
+    p = tmp_path / "shelter.vault"
+    v = Vault.create(p, PW, kdf=fast_kdf)
+    v.add("A", SEED12, "bip39-12")
+    before = p.read_bytes()
+    boom = OSError("disk full")
+
+    def failing(*a, **k):
+        raise boom
+
+    monkeypatch.setattr("lakayshelter.storage.os.replace", failing)
+    with pytest.raises(VaultWriteError) as info:
+        v.add("B", SEED12, "bip39-12")
+    assert info.value.__cause__ is boom
+    assert isinstance(info.value, VaultError)
+    monkeypatch.undo()
+    assert p.read_bytes() == before
+    assert len(v.entries) == 1
+    assert len(Vault.open(p, PW).entries) == 1
+
+
+def test_os_error_during_create_is_vault_write_error(tmp_path, fast_kdf, monkeypatch):
+    p = tmp_path / "shelter.vault"
+
+    def failing(*a, **k):
+        raise OSError("read-only")
+
+    monkeypatch.setattr("lakayshelter.storage.os.replace", failing)
+    with pytest.raises(VaultWriteError):
+        Vault.create(p, PW, kdf=fast_kdf)
+    assert not p.exists()
+
+
+def test_verify_failure_during_save_is_not_auth_error(tmp_path, fast_kdf, monkeypatch):
+    p = tmp_path / "shelter.vault"
+    v = Vault.create(p, PW, kdf=fast_kdf)
+    v.add("A", SEED12, "bip39-12")
+    before = p.read_bytes()
+    real = vault_mod._serialize
+
+    def wrong_key(entries, key, kdf):
+        return real(entries, b"\x01" * 32, kdf)  # verify will fail to decrypt
+
+    monkeypatch.setattr(vault_mod, "_serialize", wrong_key)
+    with pytest.raises(VaultWriteError) as info:
+        v.add("B", SEED12, "bip39-12")
+    assert not isinstance(info.value, VaultAuthError)
+    assert isinstance(info.value.__cause__, VaultAuthError)
+    monkeypatch.undo()
+    assert p.read_bytes() == before
+    assert len(Vault.open(p, PW).entries) == 1
+
+
+def test_final_replace_failure_after_bak_refreshed_keeps_vault(
+    tmp_path, fast_kdf, monkeypatch
+):
+    p = tmp_path / "shelter.vault"
+    v = Vault.create(p, PW, kdf=fast_kdf)
+    v.add("A", SEED12, "bip39-12")
+    before = p.read_bytes()
+    real_replace = vault_mod.atomic_write.__globals__["os"].replace
+    calls = []
+
+    def replace(src, dst):
+        calls.append(str(dst))
+        if str(dst) == str(p):
+            raise OSError("final replace failed")
+        return real_replace(src, dst)
+
+    monkeypatch.setattr("lakayshelter.storage.os.replace", replace)
+    with pytest.raises(VaultWriteError):
+        v.add("B", SEED12, "bip39-12")
+    monkeypatch.undo()
+    assert calls[0].endswith(".bak")  # the .bak was refreshed first
+    assert p.read_bytes() == before
+    assert (tmp_path / "shelter.vault.bak").read_bytes() == before
+    assert len(Vault.open(p, PW).entries) == 1
+    assert [f.name for f in tmp_path.iterdir() if f.name.startswith(".")] == []

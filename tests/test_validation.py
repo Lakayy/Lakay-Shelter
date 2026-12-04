@@ -308,3 +308,23 @@ def test_base58check_decode_returns_payload_and_rejects_bad_checksum():
         base58check_decode(WIF_U[:-1] + ("2" if WIF_U[-1] != "2" else "3"))
     with pytest.raises(ValueError):
         base58check_decode("1")  # too short for a checksum
+
+
+def test_unrecognized_input_returned_unchanged():
+    messy = "  My Pass   Phrase\tWith CASE \n"
+    d = detect(messy)
+    assert d.kind is None
+    assert d.normalized == messy
+
+
+def test_rejected_hex_returned_unchanged():
+    for bad in ("0" * 64, "F" * 64 + " ", " " + "0" * 64 + "\n"):
+        d = detect(bad)
+        assert d.kind is None
+        assert d.normalized == bad
+
+
+def test_detection_repr_hides_seed():
+    d = detect(SEED12)
+    assert d.kind == "bip39-12"
+    assert "abandon" not in repr(d)

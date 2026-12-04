@@ -5,6 +5,7 @@ import binascii
 import hashlib
 import hmac
 import json
+import unicodedata
 import uuid
 from dataclasses import asdict, dataclass, field, fields, replace
 from datetime import datetime, timezone
@@ -24,6 +25,7 @@ from lakayshelter.errors import (
     VaultError,
     VaultExistsError,
     VaultFormatError,
+    VaultWriteError,
 )
 from lakayshelter.storage import BAK_SUFFIX, atomic_write, read_bytes
 
@@ -33,7 +35,12 @@ VERSION = 1
 
 
 def password_problem(password: str) -> str | None:
-    if len(password) < MIN_PASSWORD_LENGTH:
+    try:
+        normalized = unicodedata.normalize("NFC", password)
+        normalized.encode("utf-8")
+    except UnicodeEncodeError:
+        return "Password contains invalid characters."
+    if len(normalized) < MIN_PASSWORD_LENGTH:
         return f"Password must be at least {MIN_PASSWORD_LENGTH} characters."
     return None
 
@@ -150,6 +157,23 @@ def _verifier(key: bytes, expected: list[Entry]):
     return verify
 
 
+def _write_verified(path: Path, data: bytes, key: bytes, entries: list[Entry]) -> None:
+    """atomic_write with the save-error contract: only VaultWriteError escapes.
+
+    The on-disk vault is untouched on failure (atomic_write guarantees it).
+    """
+    try:
+        atomic_write(path, data, _verifier(key, entries))
+    except VaultError as exc:
+        raise VaultWriteError(
+            "Saved data failed verification. Nothing was changed."
+        ) from exc
+    except OSError as exc:
+        raise VaultWriteError(
+            "The vault could not be saved. Nothing was changed."
+        ) from exc
+
+
 def _read_vault_file(path: Path) -> bytes:
     try:
         return read_bytes(path)
@@ -179,18 +203,27 @@ class Vault:
         cls, path: Path, password: str, kdf: KdfParams | None = None
     ) -> "Vault":
         path = Path(path)
-        if path.exists():
-            raise VaultExistsError("A vault already exists at this location.")
+        bak = path.with_name(path.name + BAK_SUFFIX)
+        cls._refuse_existing(path, bak)
         problem = password_problem(password)
         if problem:
             raise ValueError(problem)
         kdf = kdf if kdf is not None else new_kdf_params()
         key = derive_key(password, kdf)
-        if path.exists():  # re-check: key derivation is slow
-            raise VaultExistsError("A vault already exists at this location.")
+        cls._refuse_existing(path, bak)  # re-check: key derivation is slow
         data = _serialize([], key, kdf)
-        atomic_write(path, data, _verifier(key, []))
+        _write_verified(path, data, key, [])
         return cls(path, key, kdf, [], _sha256(data))
+
+    @staticmethod
+    def _refuse_existing(path: Path, bak: Path) -> None:
+        if path.exists():
+            raise VaultExistsError("A vault already exists at this location.")
+        if bak.exists():
+            raise VaultExistsError(
+                "A backup file (shelter.vault.bak) from a previous vault exists "
+                "here. Open it, or move it away first."
+            )
 
     @classmethod
     def open(cls, path: Path, password: str) -> "Vault":
@@ -247,7 +280,7 @@ class Vault:
         """Conflict check, then one verified atomic write. Updates the stored hash."""
         self._read_checked()
         data = _serialize(entries, key, kdf)
-        atomic_write(self._path, data, _verifier(key, entries))
+        _write_verified(self._path, data, key, entries)
         self._disk_hash = _sha256(data)
 
     # -- mutations --------------------------------------------------------

@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import re
 import string
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 from importlib import resources
 
@@ -21,8 +21,17 @@ _SECP256K1_N = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD036414
 
 @dataclass(frozen=True)
 class Detection:
+    """Result of `detect`.
+
+    `normalized` is the canonical form of the secret and is meant to be stored
+    only when `kind` is not None. When `kind` is None it is the input exactly
+    as given (not stripped, case and whitespace untouched), so a forced
+    "other" save keeps a case- and whitespace-sensitive secret intact.
+    It holds the secret, so it is hidden from repr.
+    """
+
     kind: str | None
-    normalized: str
+    normalized: str = field(repr=False)
     message: str
 
 
@@ -101,7 +110,7 @@ def _check_token(token: str) -> Detection:
     if len(token) == 64 and all(c in _HEX_DIGITS for c in token):
         low = token.lower()
         if not _valid_secp256k1_key(bytes.fromhex(low)):
-            return Detection(None, low, "Unrecognized format.")
+            return Detection(None, token, "Unrecognized format.")
         return Detection("hex-64", low, "Valid 64-character hex private key.")
 
     try:
@@ -141,5 +150,9 @@ def detect(secret: str) -> Detection:
     stripped = secret.strip()
     if re.search(r"\s", stripped):
         normalized = " ".join(stripped.lower().split())
-        return _check_bip39(normalized.split(" "), normalized)
-    return _check_token(stripped)
+        result = _check_bip39(normalized.split(" "), normalized)
+    else:
+        result = _check_token(stripped)
+    if result.kind is None:
+        return Detection(None, secret, result.message)
+    return result

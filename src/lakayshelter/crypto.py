@@ -77,7 +77,10 @@ def new_kdf_params() -> KdfParams:
 
 
 def derive_key(password: str, params: KdfParams) -> bytes:
-    pw = unicodedata.normalize("NFC", password).encode("utf-8")
+    try:
+        pw = unicodedata.normalize("NFC", password).encode("utf-8")
+    except UnicodeEncodeError as exc:
+        raise ValueError("Password contains invalid characters.") from exc
     kdf = Argon2id(
         salt=params.salt,
         length=KEY_LEN,
