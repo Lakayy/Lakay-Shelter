@@ -353,3 +353,47 @@ def test_nothing_in_clear_on_disk(tmp_path, fast_kdf):
         for needle in [SEED12, "MyBinanceLabel", "OtherLabel", PW, "abandon"]:
             assert needle.encode() not in data
             assert needle.encode("utf-16-le") not in data
+
+
+def test_entry_repr_hides_secret(tmp_path, fast_kdf):
+    v = Vault.create(tmp_path / "s.vault", PW, kdf=fast_kdf)
+    e = v.add("Main", SEED12, "bip39-12")
+    assert SEED12 not in repr(e)
+    assert "abandon" not in repr(v.entries)
+
+
+def test_backup_refuses_bak_path(tmp_path, fast_kdf):
+    p = tmp_path / "shelter.vault"
+    v = Vault.create(p, PW, kdf=fast_kdf)
+    v.add("A", SEED12, "bip39-12")
+    v.add("B", SEED12, "bip39-12")
+    bak = p.with_name(p.name + ".bak")
+    bak_before = bak.read_bytes()
+    with pytest.raises(BackupError):
+        v.backup_to(bak)
+    with pytest.raises(BackupError):
+        v.backup_to(tmp_path / "." / "shelter.vault.bak")
+    assert bak.read_bytes() == bak_before
+
+
+def test_backup_refuses_bak_path_even_if_absent(tmp_path, fast_kdf):
+    p = tmp_path / "shelter.vault"
+    v = Vault.create(p, PW, kdf=fast_kdf)
+    with pytest.raises(BackupError):
+        v.backup_to(p.with_name(p.name + ".bak"))
+    assert not p.with_name(p.name + ".bak").exists()
+
+
+def test_create_rechecks_existence_after_kdf(tmp_path, fast_kdf, monkeypatch):
+    p = tmp_path / "shelter.vault"
+    real = vault_mod.derive_key
+
+    def racing(password, params):
+        key = real(password, params)
+        p.write_bytes(b"someone else's vault")
+        return key
+
+    monkeypatch.setattr(vault_mod, "derive_key", racing)
+    with pytest.raises(VaultExistsError):
+        Vault.create(p, PW, kdf=fast_kdf)
+    assert p.read_bytes() == b"someone else's vault"

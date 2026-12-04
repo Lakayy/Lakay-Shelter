@@ -6,7 +6,7 @@ import hashlib
 import hmac
 import json
 import uuid
-from dataclasses import asdict, dataclass, fields, replace
+from dataclasses import asdict, dataclass, field, fields, replace
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -25,7 +25,7 @@ from lakayshelter.errors import (
     VaultExistsError,
     VaultFormatError,
 )
-from lakayshelter.storage import atomic_write, read_bytes
+from lakayshelter.storage import BAK_SUFFIX, atomic_write, read_bytes
 
 MIN_PASSWORD_LENGTH = 12
 FORMAT = "lakayshelter-vault"
@@ -46,7 +46,7 @@ def _now() -> str:
 class Entry:
     id: str
     label: str
-    secret: str
+    secret: str = field(repr=False)
     kind: str
     created: str
     modified: str
@@ -186,6 +186,8 @@ class Vault:
             raise ValueError(problem)
         kdf = kdf if kdf is not None else new_kdf_params()
         key = derive_key(password, kdf)
+        if path.exists():  # re-check: key derivation is slow
+            raise VaultExistsError("A vault already exists at this location.")
         data = _serialize([], key, kdf)
         atomic_write(path, data, _verifier(key, []))
         return cls(path, key, kdf, [], _sha256(data))
@@ -305,6 +307,9 @@ class Vault:
         dest = Path(dest)
         if dest.resolve() == self._path.resolve():
             raise BackupError("The backup cannot be the vault file itself.")
+        bak = self._path.with_name(self._path.name + BAK_SUFFIX)
+        if dest.resolve() == bak.resolve():
+            raise BackupError("The backup cannot be the vault's .bak file.")
         if dest.exists():
             raise BackupError("A file already exists at the backup location.")
         raw = self._read_checked()
