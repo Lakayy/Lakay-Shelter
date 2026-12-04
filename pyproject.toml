@@ -11,4 +11,4 @@ pythonpath = ["src"]
 testpaths = ["tests"]
 
 [tool.setuptools.package-data]
-lakayshelter = ["wordlists/*.txt"]
+lakayshelter = ["wordlists/*.txt", "assets/*.png", "assets/*.ico"]

@@ -1,0 +1,62 @@
+"""Static checks on the UI package (PyQt6 is not needed to run them)."""
+
+import ast
+import struct
+from pathlib import Path
+
+SRC = Path(__file__).resolve().parent.parent / "src" / "lakayshelter"
+UI = SRC / "ui"
+FORBIDDEN_MODULES = ("lakayshelter.crypto", "lakayshelter.storage", "logging")
+
+
+def _ui_files():
+    files = sorted(UI.glob("*.py"))
+    assert files, "no UI files found"
+    return files
+
+
+def _forbidden_import(node, pkg_parts):
+    names = []
+    if isinstance(node, ast.Import):
+        names = [a.name for a in node.names]
+    elif isinstance(node, ast.ImportFrom):
+        base = node.module or ""
+        if node.level:
+            # ui/x.py: level 1 = lakayshelter.ui, level 2 = lakayshelter
+            anchor = pkg_parts[: len(pkg_parts) - (node.level - 1)]
+            base = ".".join(anchor + ([base] if base else []))
+        names = [base] + [f"{base}.{a.name}" for a in node.names]
+    for n in names:
+        for bad in FORBIDDEN_MODULES:
+            if n == bad or n.startswith(bad + "."):
+                return n
+    return None
+
+
+def test_ui_files_obey_rules():
+    for path in _ui_files():
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            bad = _forbidden_import(node, ["lakayshelter", "ui"])
+            assert bad is None, f"{path.name}: forbidden import {bad}"
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+                assert node.func.id != "open", f"{path.name}: call to open()"
+            if isinstance(node, ast.Name):
+                assert node.id != "QClipboard", f"{path.name}: QClipboard"
+            if isinstance(node, ast.Attribute):
+                assert node.attr != "QClipboard", f"{path.name}: QClipboard"
+            if isinstance(node, ast.alias):
+                assert node.name.split(".")[-1] != "QClipboard", f"{path.name}: QClipboard"
+
+
+def test_expected_ui_modules_exist():
+    for name in ("__init__.py", "style.py", "start_window.py"):
+        assert (UI / name).is_file(), name
+    assert (SRC / "__main__.py").is_file()
+
+
+def test_banner_is_png_1431x144():
+    data = (SRC / "assets" / "banner.png").read_bytes()
+    assert data[:8] == b"\x89PNG\r\n\x1a\n"
+    assert data[12:16] == b"IHDR"
+    assert struct.unpack(">II", data[16:24]) == (1431, 144)
