@@ -6,3 +6,4 @@ __pycache__/
 *.vault.bak
 *.tmp-*
 *.spec
+docs/superpowers/
