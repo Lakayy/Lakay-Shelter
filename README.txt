@@ -1,3 +1,8 @@
+!!! SECURITY WARNING — DO NOT USE LakayShelter v1.3 !!!
+Version 1.3 stores seed phrases and private keys UNENCRYPTED in seeds.json.
+If you entered real seeds in v1.3, consider them exposed: move your funds to new wallets.
+A fully rewritten, audited v2 is in progress.
+
 README.txt - LakayShelter v1.2 - Secure management of seeds and private keys
 ===================================================================================================
 

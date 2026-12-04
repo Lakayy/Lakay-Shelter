@@ -1,0 +1,11 @@
+[project]
+name = "lakayshelter"
+version = "2.0.0.dev0"
+description = "Offline Windows vault for crypto seed phrases"
+requires-python = ">=3.13"
+license = "GPL-3.0-only"
+dependencies = ["cryptography"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

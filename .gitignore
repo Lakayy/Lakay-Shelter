@@ -1,0 +1,8 @@
+build/
+dist/
+.venv/
+__pycache__/
+*.vault
+*.vault.bak
+*.tmp-*
+*.spec
