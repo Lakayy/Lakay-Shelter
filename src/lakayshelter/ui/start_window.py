@@ -260,6 +260,7 @@ class StartWindow(QWidget):
         if not password:
             self._show_error("Enter your password.")
             return
+        error = None
         self._set_busy(True)
         try:
             with _Busy():
@@ -286,13 +287,13 @@ class StartWindow(QWidget):
             return
         dialog = CreateVaultDialog(self)
         try:
-            accepted = dialog.exec() == QDialog.DialogCode.Accepted
-            if not accepted:
+            if not dialog.exec():
                 return
             path = dialog.vault_path()
             password = dialog.password()
         finally:
             dialog.clear()
+        error = None
         self._set_busy(True)
         try:
             with _Busy():

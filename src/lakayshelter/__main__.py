@@ -9,8 +9,9 @@ from importlib.resources import files
 
 def main() -> int:
     from PyQt6.QtGui import QIcon, QPixmap
-    from PyQt6.QtWidgets import QApplication
+    from PyQt6.QtWidgets import QApplication, QMessageBox
 
+    from .messages import _UNEXPECTED
     from .session import idle_timeout_from_env
     from .ui.main_window import MainWindow
     from .ui.start_window import StartWindow
@@ -27,6 +28,21 @@ def main() -> int:
 
     window = StartWindow()
     state: dict = {}
+    # Locked windows are kept (hidden, empty) instead of deleteLater(): a nested
+    # dialog loop (e.g. the Backup file chooser) may still be running on them.
+    retired: list = []
+
+    def excepthook(exc_type, exc, tb) -> None:
+        # Never show exception text (it could contain secrets); lock and warn.
+        try:
+            main_win = state.get("main")
+            if main_win is not None:
+                main_win.lock_now()
+            QMessageBox.warning(None, "LakayShelter", _UNEXPECTED)
+        except Exception:
+            pass
+
+    sys.excepthook = excepthook
 
     def on_vault_opened(vault) -> None:
         main = MainWindow(vault, idle_timeout_from_env(os.environ))
@@ -40,7 +56,7 @@ def main() -> int:
             window.reset(path)
             window.show()
             main.hide()
-            main.deleteLater()
+            retired.append(main)
 
         main.locked.connect(on_locked)
         window.hide()

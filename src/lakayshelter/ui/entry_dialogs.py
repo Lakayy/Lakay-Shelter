@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QFontDatabase
 from PyQt6.QtWidgets import (
     QCheckBox,
@@ -145,6 +146,9 @@ class ViewDialog(QDialog):
         self._text = QPlainTextEdit()
         self._text.setReadOnly(True)
         self._text.setUndoRedoEnabled(False)
+        # No selection, Ctrl+C or right-click Copy: secrets must not reach the clipboard.
+        self._text.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
+        self._text.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
         self._text.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
         self._text.setPlainText("\n\n".join(sections))
         sections = []
@@ -193,6 +197,7 @@ def confirm_delete(parent, label: str) -> bool:
     box = QMessageBox(parent)
     box.setIcon(QMessageBox.Icon.Warning)
     box.setWindowTitle("Delete entry")
+    box.setTextFormat(Qt.TextFormat.PlainText)
     box.setText(f'Delete "{label or "(no label)"}"? This cannot be undone.')
     delete = box.addButton("Delete", QMessageBox.ButtonRole.DestructiveRole)
     cancel = box.addButton("Cancel", QMessageBox.ButtonRole.RejectRole)

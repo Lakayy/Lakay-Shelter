@@ -126,9 +126,13 @@ class MainWindow(QMainWindow):
     # -- helpers -----------------------------------------------------------
 
     def _fail(self, exc: BaseException) -> None:
+        if self._locked:
+            return  # locked meanwhile: no message boxes on a retired window
         show_vault_error(self, exc, self._vault)
 
     def _refresh(self) -> None:
+        if self._locked:
+            return
         try:
             entries = self._vault.entries
         except (VaultError, OSError) as exc:
@@ -200,14 +204,16 @@ class MainWindow(QMainWindow):
         entry_id = entry.id
         dialog = RenameDialog(entry.label, self)
         entry = None
-        if dialog.exec() != RenameDialog.DialogCode.Accepted or self._locked:
+        if not dialog.exec() or self._locked:
             return
         new_label = dialog.label()
         try:
             with _Busy():
                 self._vault.rename(entry_id, new_label)
-        except (VaultError, OSError) as exc:
+        except (VaultError, OSError, KeyError) as exc:
             self._fail(exc)
+            return
+        if self._locked:
             return
         self._refresh()
 
@@ -222,8 +228,10 @@ class MainWindow(QMainWindow):
         try:
             with _Busy():
                 self._vault.delete(entry_id)
-        except (VaultError, OSError) as exc:
+        except (VaultError, OSError, KeyError) as exc:
             self._fail(exc)
+            return
+        if self._locked:
             return
         self._refresh()
 
@@ -240,6 +248,8 @@ class MainWindow(QMainWindow):
                 dest = self._vault.backup_to(Path(name))
         except (VaultError, OSError) as exc:
             self._fail(exc)
+            return
+        if self._locked:
             return
         QMessageBox.information(self, "LakayShelter", f"Backup verified: {dest}")
 
@@ -264,6 +274,9 @@ class MainWindow(QMainWindow):
             return
         self._locked = True
         self._stop_idle_watch()
+        # No labels may stay in widget memory after locking.
+        self._table.setRowCount(0)
+        self._entry_ids = []
         # QMessageBox is a QDialog, so message boxes are closed here as well.
         for widget in QApplication.topLevelWidgets():
             if isinstance(widget, QDialog) and widget.isVisible():

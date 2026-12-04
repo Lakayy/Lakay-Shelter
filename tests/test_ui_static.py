@@ -6,7 +6,8 @@ from pathlib import Path
 
 SRC = Path(__file__).resolve().parent.parent / "src" / "lakayshelter"
 UI = SRC / "ui"
-FORBIDDEN_MODULES = ("lakayshelter.crypto", "lakayshelter.storage", "logging")
+NETWORK_MODULES = ("socket", "ssl", "urllib", "http", "PyQt6.QtNetwork")
+FORBIDDEN_MODULES = ("lakayshelter.crypto", "lakayshelter.storage", "logging") + NETWORK_MODULES
 
 
 def _ui_files():
@@ -72,3 +73,23 @@ def test_set_plain_text_only_in_view_dialog():
     for node in ast.walk(tree):
         if isinstance(node, ast.Attribute) and node.attr == "setPlainText":
             assert id(node) in allowed, "setPlainText used outside ViewDialog"
+
+
+def test_non_ui_gui_files_import_no_network_module():
+    for name in ("__main__.py", "session.py", "settings.py", "messages.py"):
+        path = SRC / name
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            names = []
+            if isinstance(node, ast.Import):
+                names = [a.name for a in node.names]
+            elif isinstance(node, ast.ImportFrom) and not node.level:
+                names = [node.module or ""]
+            for n in names:
+                for bad in NETWORK_MODULES:
+                    assert not (n == bad or n.startswith(bad + ".")), f"{name}: imports {n}"
+
+
+def test_view_dialog_blocks_copy():
+    src = (UI / "entry_dialogs.py").read_text(encoding="utf-8")
+    assert "NoTextInteraction" in src and "NoContextMenu" in src
