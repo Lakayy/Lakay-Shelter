@@ -74,7 +74,7 @@ The result is `dist\LakayShelter.exe` (single file, no console). The inspection 
 !!! SECURITY WARNING - DO NOT USE LakayShelter v1.3 !!!
 Version 1.3 stores seed phrases and private keys UNENCRYPTED in seeds.json.
 If you entered real seeds in v1.3, consider them exposed: move your funds to new wallets.
-Use v2.0.0 or later. If you ever entered real seeds in v1.3, consider them exposed and move your funds to new wallets.
+Use v2.0.0 or later.
 
 Older scripts are kept in the [`legacy`](legacy/) folder for history only. Do not use them for real seeds.
 
