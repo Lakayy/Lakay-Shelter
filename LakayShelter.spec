@@ -5,7 +5,7 @@ import os
 
 _pkg = os.path.join(SPECPATH, "src", "lakayshelter")
 
-_DROP = ("qt6network", "qt6pdf", "opengl32sw")
+_DROP = ("qt6network", "qt6pdf", "qtnetwork", "qtpdf", "opengl32sw")
 
 
 def _keep(entry):
@@ -25,11 +25,16 @@ a = Analysis(
     hiddenimports=[],
     hookspath=[],
     runtime_hooks=[],
-    excludes=["PyQt6.QtNetwork", "PyQt6.QtPdf", "tkinter", "unittest"],
+    excludes=[
+        "PyQt6.QtNetwork", "PyQt6.QtPdf", "tkinter", "unittest",
+        # LakayShelter never uses these; socket is left in (stdlib imports it).
+        "ssl", "_ssl", "http", "urllib.request", "ftplib", "smtplib", "xmlrpc",
+    ],
     noarchive=False,
 )
 
 a.binaries = [b for b in a.binaries if _keep(b)]
+a.datas = [d for d in a.datas if _keep(d)]
 
 pyz = PYZ(a.pure)
 

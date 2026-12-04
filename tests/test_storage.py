@@ -139,3 +139,25 @@ def test_bak_is_replaced_not_appended(tmp_path):
     atomic_write(p, b"three", verify=lambda b: None)
     assert p.read_bytes() == b"three"
     assert (tmp_path / "shelter.vault.bak").read_bytes() == b"two"
+
+
+def test_replace_file_overwrites_without_bak(tmp_path):
+    p = tmp_path / "x.bak"
+    p.write_bytes(b"old")
+    storage.replace_file(p, b"new")
+    assert p.read_bytes() == b"new"
+    assert [f.name for f in tmp_path.iterdir()] == ["x.bak"]
+
+
+def test_replace_file_cleans_temp_on_failure(tmp_path, monkeypatch):
+    p = tmp_path / "x.bak"
+    p.write_bytes(b"old")
+
+    def boom(src, dst):
+        raise OSError("no")
+
+    monkeypatch.setattr(storage.os, "replace", boom)
+    with pytest.raises(OSError):
+        storage.replace_file(p, b"new")
+    assert p.read_bytes() == b"old"
+    assert [f.name for f in tmp_path.iterdir()] == ["x.bak"]

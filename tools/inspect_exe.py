@@ -14,7 +14,8 @@ MAGIC = b"MEI\014\013\012\013\016"
 COOKIE_SIZE = len(MAGIC) + struct.calcsize("!IIIi") + 64
 ENTRY_HEAD = struct.calcsize("!IIIIBc")
 REQUIRED_SUFFIXES = ("english.txt", "banner.png")
-FORBIDDEN = ("qt6network", "qt6pdf", "opengl32sw")
+FORBIDDEN = ("qt6network", "qt6pdf", "qtnetwork", "qtpdf", "opengl32sw")
+WARN_ON = ("_socket", "_ssl", "libssl")
 
 
 def list_names(path) -> list[str]:
@@ -56,6 +57,11 @@ def check_names(names: list[str]) -> list[str]:
     return problems
 
 
+def warn_names(names: list[str]) -> list[str]:
+    """Entries that are not forbidden but worth seeing (stdlib socket/TLS pulled in)."""
+    return [n for n in names if any(w in n.lower() for w in WARN_ON)]
+
+
 def main(argv: list[str]) -> int:
     if len(argv) != 1:
         print("usage: python tools\\inspect_exe.py <exe>")
@@ -71,6 +77,8 @@ def main(argv: list[str]) -> int:
     problems = check_names(names)
     for p in problems:
         print(f"PROBLEM: {p}")
+    for w in warn_names(names):
+        print(f"WARN: bundled (not used by LakayShelter's own code): {w}")
     if problems:
         return 1
     print("OK")

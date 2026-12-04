@@ -551,3 +551,29 @@ def test_final_replace_failure_after_bak_refreshed_keeps_vault(
     assert (tmp_path / "shelter.vault.bak").read_bytes() == before
     assert len(Vault.open(p, PW).entries) == 1
     assert [f.name for f in tmp_path.iterdir() if f.name.startswith(".")] == []
+
+
+def test_change_password_rewrites_bak_with_new_password(tmp_path, fast_kdf):
+    p = tmp_path / "shelter.vault"
+    bak = tmp_path / "shelter.vault.bak"
+    v = Vault.create(p, PW, kdf=fast_kdf)
+    v.add("A", SEED12, "bip39-12")
+    v.change_password(PW, NEW_PW)
+    with pytest.raises(VaultAuthError):
+        Vault.open(bak, PW)
+    assert len(Vault.open(bak, NEW_PW).entries) == 1
+
+
+def test_change_password_bak_write_failure_keeps_change(tmp_path, fast_kdf, monkeypatch):
+    p = tmp_path / "shelter.vault"
+    v = Vault.create(p, PW, kdf=fast_kdf)
+    v.add("A", SEED12, "bip39-12")
+
+    def boom(path, data):
+        raise OSError("disk")
+
+    monkeypatch.setattr(vault_mod, "replace_file", boom)
+    v.change_password(PW, NEW_PW)  # must not raise
+    assert len(Vault.open(p, NEW_PW).entries) == 1
+    # an old-password .bak must not survive a failed rewrite
+    assert not (tmp_path / "shelter.vault.bak").exists()

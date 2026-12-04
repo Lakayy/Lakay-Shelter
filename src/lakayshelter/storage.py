@@ -52,6 +52,21 @@ def _fsync_dir(directory: Path) -> None:
         os.close(fd)
 
 
+def replace_file(path: Path, data: bytes) -> None:
+    """Replace `path` with `data` (temp file + fsync + os.replace), keeping no .bak."""
+    path = Path(path)
+    tmp: Path | None = None
+    try:
+        tmp = _temp_path(path)
+        _write_file(tmp, data)
+        os.replace(tmp, path)
+        tmp = None
+    except BaseException:
+        _remove_quietly(tmp)
+        raise
+    _fsync_dir(path.parent)
+
+
 def atomic_write(path: Path, data: bytes, verify: Callable[[bytes], None]) -> None:
     """Atomically replace `path` with `data`.
 

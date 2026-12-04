@@ -5,6 +5,7 @@ import binascii
 import hashlib
 import hmac
 import json
+import os
 import unicodedata
 import uuid
 from dataclasses import asdict, dataclass, field, fields, replace
@@ -27,7 +28,7 @@ from lakayshelter.errors import (
     VaultFormatError,
     VaultWriteError,
 )
-from lakayshelter.storage import BAK_SUFFIX, atomic_write, read_bytes
+from lakayshelter.storage import BAK_SUFFIX, atomic_write, read_bytes, replace_file
 
 MIN_PASSWORD_LENGTH = 12
 FORMAT = "lakayshelter-vault"
@@ -276,12 +277,15 @@ class Vault:
             )
         return raw
 
-    def _save(self, entries: list[Entry], key: bytes, kdf: KdfParams) -> None:
-        """Conflict check, then one verified atomic write. Updates the stored hash."""
+    def _save(self, entries: list[Entry], key: bytes, kdf: KdfParams) -> bytes:
+        """Conflict check, then one verified atomic write. Updates the stored hash.
+
+        Returns the bytes written."""
         self._read_checked()
         data = _serialize(entries, key, kdf)
         _write_verified(self._path, data, key, entries)
         self._disk_hash = _sha256(data)
+        return data
 
     # -- mutations --------------------------------------------------------
 
@@ -331,9 +335,19 @@ class Vault:
             lanes=self._kdf.lanes,
         )
         new_key = derive_key(new, new_kdf)
-        self._save(self._entries, new_key, new_kdf)
+        data = self._save(self._entries, new_key, new_kdf)
         self._key = new_key
         self._kdf = new_kdf
+        # The .bak holds the previous file, encrypted with the OLD password.
+        # Overwrite it with the new bytes; never fail the change at this point.
+        bak = self._path.with_name(self._path.name + BAK_SUFFIX)
+        try:
+            replace_file(bak, data)
+        except OSError:
+            try:
+                os.unlink(bak)
+            except OSError:
+                pass
 
     def backup_to(self, dest: Path) -> Path:
         self._require_unlocked()

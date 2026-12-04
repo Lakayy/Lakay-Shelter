@@ -72,3 +72,21 @@ def test_main_exit_codes(tmp_path, capsys):
     bad.write_bytes(build_carchive(CLEAN + ["Qt6Pdf.dll"]))
     assert inspect_exe.main([str(bad)]) == 1
     assert inspect_exe.main([]) == 2
+
+
+def test_check_names_flags_pyd_network_and_pdf():
+    problems = inspect_exe.check_names(CLEAN + ["PyQt6/QtNetwork.pyd", "PyQt6/QtPdf.pyd"])
+    assert len(problems) == 2
+
+
+def test_warn_names_lists_socket_and_ssl():
+    warns = inspect_exe.warn_names(CLEAN + ["_socket.pyd", "_ssl.pyd", "libssl-3-x64.dll"])
+    assert len(warns) == 3
+    assert inspect_exe.warn_names(CLEAN) == []
+
+
+def test_main_warns_but_passes(tmp_path, capsys):
+    exe = tmp_path / "w.exe"
+    exe.write_bytes(build_carchive(CLEAN + ["_socket.pyd"]))
+    assert inspect_exe.main([str(exe)]) == 0
+    assert "WARN" in capsys.readouterr().out
